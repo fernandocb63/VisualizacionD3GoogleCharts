@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Gráfico Multidimensional D3.js</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  
+  <style>
+    body { font-family: Arial, sans-serif; }
+    /* Estilos profesionales para el Tooltip */
+    #tooltip {
+      position: absolute;
+      opacity: 0; /* Oculto por defecto */
+      background-color: white;
+      border: 1px solid #ccc;
+      padding: 10px;
+      border-radius: 8px;
+      box-shadow: 0px 4px 6px rgba(0,0,0,0.1);
+      pointer-events: none; /* Evita que el tooltip interfiera con el mouse */
+      font-size: 14px;
+      transition: opacity 0.2s ease;
+    }
+    .axis-label { font-weight: bold; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h2>Análisis Multidimensional: Ingresos vs Ventas</h2>
+  
+  <div id="tooltip"></div>
+  
+  <div id="grafico_d3"></div>
+
+  <script>
+    // --- 1. CONFIGURACIÓN DEL LIENZO SVG ---
+    const margin = {top: 40, right: 40, bottom: 60, left: 80};
+    const width = 800 - margin.left - margin.right;
+    const height = 500 - margin.top - margin.bottom;
+
+    const svg = d3.select("#grafico_d3")
+      .append("svg")
+      .attr("width", width + margin.left + margin.right)
+      .attr("height", height + margin.top + margin.bottom)
+      .append("g")
+      .attr("transform", `translate(${margin.left},${margin.top})`);
+
+    const tooltip = d3.select("#tooltip");
+
+    // --- 2. CARGA DE DATOS ASÍNCRONA ---
+    d3.json("productos_d3.json").then(function(data) {
+
+      // --- 3. DEFINICIÓN DE ESCALAS (Las dimensiones del dataset) ---
+      // Dimensión 1: Eje X -> Producto (Escala de bandas/categorías)
+      const x = d3.scaleBand()
+        .domain(data.map(d => d.producto))
+        .range([0, width])
+        .padding(1);
+
+      // Dimensión 2: Eje Y -> Ingresos (Escala lineal numérica)
+      const y = d3.scaleLinear()
+        .domain([0, d3.max(data, d => d.ingresos) * 1.1]) // 10% extra de margen arriba
+        .range([height, 0]);
+
+      // Dimensión 3: Tamaño de burbuja -> Ventas (Escala de raíz cuadrada para áreas proporcionales)
+      const r = d3.scaleSqrt()
+        .domain([0, d3.max(data, d => d.ventas)])
+        .range([2, 30]); // Radio mínimo 2px, máximo 30px
+
+      // Dimensión 4: Color -> Producto (Escala ordinal de colores)
+      const color = d3.scaleOrdinal()
+        .domain(data.map(d => d.producto))
+        .range(d3.schemeCategory10);
+
+      // --- 4. DIBUJAR LOS EJES ---
+      svg.append("g")
+        .attr("transform", `translate(0,${height})`)
+        .call(d3.axisBottom(x));
+
+      svg.append("g")
+        .call(d3.axisLeft(y));
+
+      // Etiquetas de los ejes
+      svg.append("text").attr("class", "axis-label").attr("x", width/2).attr("y", height + 40).style("text-anchor", "middle").text("Productos");
+      svg.append("text").attr("class", "axis-label").attr("transform", "rotate(-90)").attr("y", -60).attr("x", -height/2).style("text-anchor", "middle").text("Ingresos ($)");
+
+      // --- 5. DIBUJAR BURBUJAS CON ANIMACIÓN E INTERACTIVIDAD ---
+      const burbujas = svg.selectAll("circle")
+        .data(data)
+        .enter()
+        .append("circle")
+        // Posición inicial para la animación (empiezan abajo y sin tamaño)
+        .attr("cx", d => x(d.producto))
+        .attr("cy", height)
+        .attr("r", 0)
+        .style("fill", d => color(d.producto))
+        .style("opacity", 0.7)
+        .style("stroke", "white")
+        .style("stroke-width", 2);
+
+      // Animación de entrada (Transitions)
+      burbujas.transition()
+        .duration(1500) // 1.5 segundos de animación
+        .delay((d, i) => i * 100) // Efecto cascada (una por una)
+        .attr("cy", d => y(d.ingresos))
+        .attr("r", d => r(d.ventas));
+
+      // Eventos interactivos (Tooltips con mouseover/mouseleave)
+      burbujas
+        .on("mouseover", function(event, d) {
+          // Resaltar la burbuja
+          d3.select(this).style("opacity", 1).style("stroke", "black");
+          
+          // Mostrar y poblar el tooltip
+          tooltip.style("opacity", 1)
+            .html(`
+              <strong>${d.producto}</strong> (${d.mes})<br>
+              Ingresos: $${d.ingresos.toLocaleString()}<br>
+              Ventas: ${d.ventas} unidades
+            `);
+        })
+        .on("mousemove", function(event) {
+          // Mover el tooltip junto al cursor
+          tooltip
+            .style("left", (event.pageX + 15) + "px")
+            .style("top", (event.pageY - 20) + "px");
+        })
+        .on("mouseleave", function(event, d) {
+          // Restaurar estilo de la burbuja y ocultar tooltip
+          d3.select(this).style("opacity", 0.7).style("stroke", "white");
+          tooltip.style("opacity", 0);
+        });
+
+    }).catch(error => console.error("Error cargando los datos:", error));
+  </script>
+</body>
+</html>

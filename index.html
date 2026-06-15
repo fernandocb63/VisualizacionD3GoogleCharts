@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Evolución de Ventas</title>
+  <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
+  
+  <script type="text/javascript">
+    // 2. Cargar el paquete 'corechart'
+    google.charts.load('current', {'packages':['corechart']});
+    google.charts.setOnLoadCallback(iniciarGrafico);
+
+    let chart;
+    let opciones = {
+      title: 'Evolución de Ventas Mensuales por Producto',
+      hAxis: { title: 'Meses' },
+      vAxis: { title: 'Número de Ventas' },
+      legend: { position: 'bottom' },
+      // Añadimos una animación para que la actualización se vea fluida
+      animation: {
+        duration: 800,
+        easing: 'out'
+      }
+    };
+
+    function iniciarGrafico() {
+      // Instanciar el gráfico de columnas en el contenedor HTML
+      chart = new google.visualization.ColumnChart(document.getElementById('grafico_ventas'));
+      
+      // Primera carga de datos
+      cargarDatosYDibujar();
+      
+      // 3. Funcionalidad dinámica: Botón "Actualizar"
+      document.getElementById('btnActualizar').addEventListener('click', cargarDatosYDibujar);
+
+      // 4. (Opcional según tu requerimiento) Actualización por intervalo de tiempo
+      // Esto recargará el gráfico cada 5 segundos (5000 milisegundos)
+      // setInterval(cargarDatosYDibujar, 5000); 
+    }
+
+    function cargarDatosYDibujar() {
+      // Usamos Fetch API para leer el archivo JSON
+      fetch('Ventas.json')
+        .then(respuesta => respuesta.json())
+        .then(datosJson => {
+          // Convertir el JSON al formato DataTable de Google
+          let data = google.visualization.arrayToDataTable(datosJson);
+          
+          // Redibujar el gráfico con los datos nuevos
+          chart.draw(data, opciones);
+        })
+        .catch(error => console.error('Error al cargar el JSON:', error));
+    }
+  </script>
+</head>
+<body>
+  <h2>Panel de Ventas</h2>
+  
+  
+  <div id="grafico_ventas" style="width: 100%; height: 500px;"></div>
+
+  <div style="display: flex; justify-content: flex-end; margin-bottom: 20px;">
+    <button id="btnActualizar" style="padding: 10px;">Actualizar Datos</button>
+  </div>
+
+
+</body>
+</html>

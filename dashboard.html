@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Dashboard Integrado de Ventas</title>
+  
+  <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f7f6; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    button { padding: 10px 20px; font-size: 16px; cursor: pointer; background-color: #007bff; color: white; border: none; border-radius: 5px; }
+    button:hover { background-color: #0056b3; }
+    
+    /* Layout del Dashboard */
+    .dashboard-container {
+      display: grid;
+      grid-template-columns: 1fr 1fr; /* Dos columnas del mismo ancho */
+      gap: 20px;
+    }
+    .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+    
+    /* Tooltip de D3 */
+    #tooltip { position: absolute; opacity: 0; background: white; border: 1px solid #ccc; padding: 10px; border-radius: 5px; pointer-events: none; box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h2>Dashboard de Análisis de Ventas</h2>
+    <button id="btnActualizar">Actualizar Dashboard</button>
+  </div>
+
+  <div id="tooltip"></div>
+
+  <div class="dashboard-container">
+    <div class="card">
+      <h3>Evolución Mensual (Google Charts)</h3>
+      <div id="grafico_google" style="width: 100%; height: 400px;"></div>
+    </div>
+    
+    <div class="card">
+      <h3>Multidimensional: Ingresos vs Ventas (D3.js)</h3>
+      <div id="grafico_d3" style="width: 100%; height: 400px;"></div>
+    </div>
+  </div>
+
+  <script>
+    // --- INICIALIZACIÓN ---
+    google.charts.load('current', {'packages':['corechart']});
+    google.charts.setOnLoadCallback(iniciarDashboard);
+
+    function iniciarDashboard() {
+      // Primera carga: obtiene datos actuales sin modificarlos
+      cargarDatosYActualizar(true);
+
+      // Botón Actualizar: llama al endpoint que genera nuevos datos
+      document.getElementById('btnActualizar').addEventListener('click', () => cargarDatosYActualizar(false));
+    }
+
+    // --- FUNCIÓN CENTRAL DE PETICIÓN ---
+    // carga=true → primera carga (datos actuales); carga=false → botón Actualizar (genera nuevos datos)
+    function cargarDatosYActualizar(carga = false) {
+      const endpoint = carga ? '/api/datos' : '/api/actualizar';
+      fetch(endpoint)
+        .then(res => res.json())
+        .then(datos => {
+          dibujarGoogleChart(datos);
+          dibujarD3Chart(datos);
+        })
+        .catch(error => console.error('Error al cargar datos:', error));
+    }
+
+    // --- LÓGICA DE GOOGLE CHARTS ---
+    function dibujarGoogleChart(datosJson) {
+      // 1. Transformar el array de objetos a matriz plana para Google Charts
+      const productos = [...new Set(datosJson.map(d => d.producto))];
+      const meses = [...new Set(datosJson.map(d => d.mes))];
+      
+      const matrizDatos = [['Mes', ...productos]];
+      meses.forEach(mes => {
+        let fila = [mes];
+        productos.forEach(prod => {
+          const registro = datosJson.find(d => d.mes === mes && d.producto === prod);
+          fila.push(registro ? registro.ventas : 0);
+        });
+        matrizDatos.push(fila);
+      });
+
+      // 2. Dibujar gráfica
+      let data = google.visualization.arrayToDataTable(matrizDatos);
+      let opciones = { legend: { position: 'bottom' }, animation: { duration: 800, easing: 'out' } };
+      let chart = new google.visualization.ColumnChart(document.getElementById('grafico_google'));
+      chart.draw(data, opciones);
+    }
+
+    // --- LÓGICA DE D3.JS ---
+    function dibujarD3Chart(datosJson) {
+      const container = d3.select("#grafico_d3");
+      // Limpiar gráfica anterior para evitar duplicados al actualizar
+      container.html(""); 
+
+      const width = container.node().getBoundingClientRect().width;
+      const height = 400;
+      const margin = {top: 20, right: 20, bottom: 40, left: 60};
+
+      const svg = container.append("svg")
+        .attr("width", width)
+        .attr("height", height)
+        .append("g")
+        .attr("transform", `translate(${margin.left},${margin.top})`);
+
+      const x = d3.scaleBand().domain(datosJson.map(d => d.producto)).range([0, width - margin.left - margin.right]).padding(1);
+      const y = d3.scaleLinear().domain([0, d3.max(datosJson, d => d.ingresos) * 1.1]).range([height - margin.top - margin.bottom, 0]);
+      const r = d3.scaleSqrt().domain([0, d3.max(datosJson, d => d.ventas)]).range([5, 30]);
+      const color = d3.scaleOrdinal(d3.schemeCategory10).domain(datosJson.map(d => d.producto));
+
+      svg.append("g").attr("transform", `translate(0,${height - margin.top - margin.bottom})`).call(d3.axisBottom(x));
+      svg.append("g").call(d3.axisLeft(y));
+
+      const tooltip = d3.select("#tooltip");
+
+      svg.selectAll("circle")
+        .data(datosJson)
+        .enter()
+        .append("circle")
+        .attr("cx", d => x(d.producto))
+        .attr("cy", height - margin.top - margin.bottom) // Inicio de la animación
+        .attr("r", 0)
+        .style("fill", d => color(d.producto))
+        .style("opacity", 0.7)
+        .style("stroke", "white")
+        .style("stroke-width", 2)
+        .on("mouseover", function(event, d) {
+          d3.select(this).style("opacity", 1).style("stroke", "black");
+          tooltip.style("opacity", 1).html(`<strong>${d.producto}</strong> (${d.mes})<br>Ventas: ${d.ventas}<br>Ingresos: $${d.ingresos}`);
+        })
+        .on("mousemove", event => tooltip.style("left", (event.pageX + 15) + "px").style("top", (event.pageY - 20) + "px"))
+        .on("mouseleave", function() {
+          d3.select(this).style("opacity", 0.7).style("stroke", "white");
+          tooltip.style("opacity", 0);
+        })
+        .transition().duration(1000).delay((d, i) => i * 100) // Animación
+        .attr("cy", d => y(d.ingresos))
+        .attr("r", d => r(d.ventas));
+    }
+  </script>
+</body>
+</html>
